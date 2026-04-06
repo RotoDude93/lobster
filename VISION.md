@@ -173,13 +173,13 @@ OpenClaw explicitly provides a plugin boundary to enable this pattern. Lobster i
 
 ### Email triage (flagship)
 ```
-gog.gmail.search --query "newer_than:1d" 
+gws.gmail.search --query "newer_than:1d" 
   | email.normalize 
   | email.classify 
   | where bucket==needs_reply 
   | draft.reply 
   | approve --prompt "Send N replies?" 
-  | gog.gmail.send
+  | gws.gmail.send
 ```
 
 ### PR monitor

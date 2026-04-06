@@ -484,12 +484,58 @@ async function invokeRemoteViaClawd({ endpoint, token, payload }: { endpoint: UR
       return inner as LlmTaskResponseEnvelope;
     }
 
+    // Current OpenClaw llm-task shape returns tool content/details directly.
+    if (isClawdToolResult(inner)) {
+      return { ok: true, result: convertClawdToolResult(inner) } as LlmTaskResponseEnvelope;
+    }
+
     // Otherwise treat it as raw result.
     return { ok: true, result: inner } as LlmTaskResponseEnvelope;
   }
 
+  if (isClawdToolResult(parsed)) {
+    return { ok: true, result: convertClawdToolResult(parsed) } as LlmTaskResponseEnvelope;
+  }
+
   // Compatibility: raw JSON
   return { ok: true, result: parsed } as LlmTaskResponseEnvelope;
+}
+
+function isObject(value: unknown): value is Record<string, any> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isClawdToolResult(value: unknown): value is { content?: any[]; details?: Record<string, any> } {
+  return isObject(value) && (Array.isArray(value.content) || isObject(value.details));
+}
+
+function convertClawdToolResult(value: { content?: any[]; details?: Record<string, any> }): LlmTaskResponse {
+  const text = extractToolText(value.content);
+  const details = isObject(value.details) ? value.details : {};
+  const json = 'json' in details ? details.json ?? null : null;
+  const provider = typeof details.provider === 'string' ? details.provider : null;
+  const model = typeof details.model === 'string' ? details.model : null;
+  const metadata = provider ? { provider } : null;
+  return {
+    model,
+    status: 'completed',
+    output: {
+      text,
+      data: json,
+      format: json !== null ? 'json' : text ? 'text' : null,
+    },
+    metadata,
+  };
+}
+
+function extractToolText(content: unknown): string | null {
+  if (!Array.isArray(content)) return null;
+  for (const item of content) {
+    if (isObject(item) && item.type === 'text' && typeof item.text === 'string') {
+      return item.text;
+    }
+  }
+  return null;
 }
 
 function normalizeResult({
